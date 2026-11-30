@@ -212,7 +212,9 @@ def make_train_eval_datasets(
         full_dataset.episodes if full_dataset.episodes is not None else list(range(full_dataset.num_episodes))
     )
 
-    episode_tasks = full_dataset.meta.episodes["tasks"]
+    # Read the column into a list once: indexing a `datasets` column costs time in proportion to its number of
+    # cache chunks, so a per-episode lookup grows with the square of the dataset size (~2 h for 1.6M episodes).
+    episode_tasks = list(full_dataset.meta.episodes["tasks"])
     task_to_episodes: dict[str, list[int]] = {}
     for ep_idx in base_episodes:
         task_key = episode_tasks[ep_idx][0] if episode_tasks[ep_idx] else ""
