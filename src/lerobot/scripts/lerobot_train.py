@@ -610,6 +610,7 @@ def train(cfg: TrainPipelineConfig):
         step = resume_before_prepare(cfg)  # step + RNG only; sharded state loads after prepare
 
     dataloader, eval_dataloader = make_dataloaders(cfg, dataset, eval_dataset, step, parallel_dims)
+    train_sampler = dataloader.sampler  # accelerator.prepare reuses this sampler object
 
     # --- prepare & resume phase 2 ---------------------------------------------------------------
     # The FSDP wrap-unit class names resolve right before prepare: user override, else the
@@ -627,6 +628,11 @@ def train(cfg: TrainPipelineConfig):
     finalize_sharded_policy(policy, parallel_dims)
     if cfg.resume:
         resume_after_prepare(cfg, accelerator, policy, optimizer, lr_scheduler)
+        if not cfg.dataset.streaming:
+            # The prepared dataloader calls `sampler.set_epoch(iteration)` at the start of every pass and
+            # `iteration` is not checkpointed, so start it at the epoch the sampler was restored to.
+            # Backported from upstream huggingface/lerobot cf3425517 (#5483).
+            dataloader.set_epoch(train_sampler.state_dict()["epoch"])
 
     # --- auxiliaries (after the core assembly, per the construction-order contract) -------------
     sample_weighter = None
